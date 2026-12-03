@@ -301,7 +301,8 @@ t+="\nჩემი კითხვა: ";return t;}
 function gate(){const ok=ready();$("copy").disabled=!ok;$("copyst").textContent=ok?"":`ჯერ თითო მოდელზე გააკეთე მინიმუმ ${MINLOG} გენერაცია და ყველა შეაფასე ✓ ან ✗.`;if(ok)$("ctxt").value=ctxText();}
 $("copy").onclick=async()=>{if(!ready())return;const t=ctxText();$("ctxt").value=t;
 try{await navigator.clipboard.writeText(t);$("copyst").textContent="დაკოპირდა! ჩასვი ჩატში და ბოლოს დაწერე შენი კითხვა.";}
-catch(e){$("ctxd").open=true;const a=$("ctxt");a.focus();a.select();$("copyst").textContent="ავტომატური კოპირება ვერ მოხერხდა. ტექსტი მონიშნულია, დააკოპირე Ctrl+C-ით (Mac-ზე Cmd+C).";}};
+catch(e){const a=$("ctxt");$("ctxd").open=true;a.focus();a.select();let ok=false;try{ok=document.execCommand("copy");}catch(x){}
+$("copyst").textContent=ok?"დაკოპირდა! ჩასვი ჩატში და ბოლოს დაწერე შენი კითხვა.":"ავტომატური კოპირება ვერ მოხერხდა. ტექსტი მონიშნულია, დააკოპირე Ctrl+C-ით (Mac-ზე Cmd+C).";}};
 
 function check(){const errs=[];
 [1,2,3].forEach(n=>{const L=st.logs[n];if(L.length<MINLOG)errs.push(`„${n} სიტყვის“ მოდელზე გააკეთე მინიმუმ ${MINLOG} გენერაცია (ახლა ${L.length}).`);else if(L.some(e=>e.m===null))errs.push(`„${n} სიტყვის“ სვეტში ყველა გენერაციას დაუსვი ✓ ან ✗.`);});
