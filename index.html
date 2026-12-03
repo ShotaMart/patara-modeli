@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="ka">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>პატარა ენის მოდელი</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Georgian:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday classroom lab, calm and exact
+   IDEA a lab bench: training notebook on the left, the model's screen on the right
+   PICTURE the live generation: word chips with the model's "window" and probability bars that spin and land
+   COLOUR white ground, near-black ink, SkillWill red accent, soft grey panels; night version deep graphite
+   TYPE Noto Sans Georgian 800 for titles, 400/600 for text
+   LAYOUT laptop: two columns (training | model), comparison full width below; phone: stacked in order */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121216);--ink:light-dark(#16161b,#f2f2f5);--mut:light-dark(#62626e,#a4a4b0);--red:light-dark(#e1002b,#ff4d61);--tint:light-dark(#fff0f2,#3a1820);--pan:light-dark(#f5f5f8,#1b1b21);--line:light-dark(#e2e2e8,#2d2d35);--ok:light-dark(#0b7a3e,#4fd18a);--okt:light-dark(#e7f6ee,#143323);--bad:light-dark(#b3261e,#ff7a70);--badt:light-dark(#fdeceb,#3a1a18)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans Georgian",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,4.4vw,46px);line-height:1.08;letter-spacing:-.02em;margin:0 0 8px;font-weight:800;text-wrap:balance}
+h2{font-size:22px;line-height:1.2;margin:0 0 6px;font-weight:800}
+h3{font-size:17px;margin:0 0 6px;font-weight:600}
+p{margin:0 0 10px}
+.lead{color:var(--mut);max-width:70ch;margin:0}
+.top{border-bottom:4px solid var(--red)}
+.grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:24px;align-items:start}
+.card{background:var(--pan);border:1px solid var(--line);border-radius:16px;padding:20px}
+.hint{font-size:14px;color:var(--mut);margin-bottom:12px}
+.sents{display:grid;gap:6px;margin:0 0 12px;padding:0;list-style:none;counter-reset:s}
+.sents li{display:grid;grid-template-columns:28px minmax(0,1fr);align-items:center;gap:6px;counter-increment:s}
+.sents li::before{content:counter(s);text-align:right;color:var(--mut);font-size:14px}
+input[type=text],textarea{width:100%;font:16px/1.4 inherit;font-family:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+textarea{min-height:96px;resize:vertical}
+input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--red);outline-offset:1px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--ink)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.pri{background:var(--red);border-color:var(--red);color:#fff}
+.pri:hover{border-color:var(--red);filter:brightness(1.08)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;padding:3px;background:var(--bg);gap:3px;flex-wrap:wrap}
+.seg button{border:0;min-height:40px;border-radius:9px;padding:8px 14px}
+.seg button[aria-pressed=true]{background:var(--red);color:#fff}
+.chipsq{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
+.chipsq button{min-height:36px;padding:6px 10px;font-weight:400;font-size:14px;border-radius:999px}
+.stage{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:14px}
+.cap{font-size:14px;color:var(--mut);margin-bottom:8px}
+.toks{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:52px}
+.tok{padding:8px 11px;border-radius:10px;border:1px solid var(--line);background:var(--pan);font-size:17px;transition:opacity .25s}
+.tok.gen{border-color:var(--red);color:var(--red);font-weight:600}
+.tok.start{font-size:14px;color:var(--mut)}
+.tok.out{opacity:.32}
+.tok.win{outline:3px solid var(--red);outline-offset:2px;background:var(--tint);opacity:1}
+.tok.end{font-weight:800}
+.cands{display:grid;gap:5px;margin-top:14px}
+.cand{display:grid;grid-template-columns:minmax(90px,30%) minmax(0,1fr) auto;gap:10px;align-items:center;padding:4px 8px;border-radius:8px;border:1px solid transparent}
+.cand .w{overflow-wrap:anywhere;font-size:15px}
+.bar{height:14px;background:var(--line);border-radius:7px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--mut);border-radius:7px}
+.cand .v{font-size:14px;color:var(--mut);white-space:nowrap;font-variant-numeric:tabular-nums}
+.cand.spin{background:var(--tint)}
+.cand.pick{background:var(--tint);border-color:var(--red)}
+.cand.pick .bar i{background:var(--red)}
+.cand.pick .w{font-weight:800;color:var(--red)}
+.msg{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--pan);font-size:15px}
+.msg.warn{background:var(--badt);color:var(--bad)}
+.msg.good{background:var(--okt);color:var(--ok)}
+.mem{max-height:250px;overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--bg);margin-top:8px}
+.mem table{width:100%;border-collapse:collapse;font-size:14px}
+.mem td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.mem td:first-child{color:var(--mut);width:42%}
+.mem tr.on td{background:var(--tint)}
+.mem tr.on td:first-child{color:var(--red);font-weight:600}
+.nx{display:inline-block;margin:1px 6px 1px 0;white-space:nowrap}
+.nx b{color:var(--red);font-weight:600}
+.logs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.log h3{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.score{font-size:14px;color:var(--mut);font-weight:400;font-variant-numeric:tabular-nums}
+.log ol{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.log li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:6px 6px 6px 10px;font-size:14px}
+.log li.y{border-color:var(--ok);background:var(--okt)}
+.log li.n{border-color:var(--bad);background:var(--badt)}
+.mk{display:flex;gap:4px}
+.mk button{min-height:36px;min-width:36px;padding:4px 8px;font-size:15px}
+.mk button[aria-pressed=true].yb{background:var(--ok);border-color:var(--ok);color:#fff}
+.mk button[aria-pressed=true].nb{background:var(--bad);border-color:var(--bad);color:#fff}
+.empty{font-size:14px;color:var(--mut);padding:8px 0}
+.qs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.q label{display:block;font-weight:600;margin-bottom:6px}
+.err{color:var(--bad);font-size:13px;min-height:18px;margin-top:4px}
+.final{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:18px}
+.errs{color:var(--bad);font-size:14px;margin:10px 0 0;padding-left:20px}
+.status{font-size:14px;color:var(--mut)}
+.steps{margin:0 0 16px;padding-left:22px;display:grid;gap:6px}
+.qs1{grid-template-columns:minmax(0,1fr);margin-top:6px}
+textarea.big{min-height:220px}
+#ctxt{min-height:260px;margin-top:8px;font-size:14px}
+details summary{cursor:pointer;margin-top:12px;color:var(--mut);font-size:14px}
+select{font:16px inherit;font-family:inherit;min-height:44px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.qs{align-items:end}
+#qs{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}.logs{grid-template-columns:minmax(0,1fr)}.qs,#qs{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.tok{transition:none}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<h1>პატარა ენის მოდელი</h1>
+<p class="lead">გაწვრთენი მოდელი შენი 10 წინადადებით, ნახე, როგორ ირჩევს ის შემდეგ სიტყვას, და შეადარე მოდელები, რომლებიც 1, 2 ან 3 წინა სიტყვას ხედავენ. შემდეგ ახსენი სხვაობა შენი სიტყვებით, ჰკითხე AI-ს და ჩამოტვირთე PDF.</p>
+</div></header>
+
+<main class="band"><div class="wrap grid">
+<section class="card" aria-labelledby="h-train">
+<h2 id="h-train">1. წვრთნის ტექსტი</h2>
+<p class="hint">ჩაწერე 10 წინადადება. საუკეთესოა, თუ ისინი ერთ ნიმუშს მიჰყვება, მაგალითად: „[ქვეყნის] დედაქალაქი არის [ქალაქი]“. მოდელი მხოლოდ ამ წინადადებებიდან სწავლობს.</p>
+<ol class="sents" id="sents"></ol>
+<div class="row">
+<button type="button" id="sample">ნიმუშის ჩატვირთვა</button>
+<button type="button" id="clearS">გასუფთავება</button>
+</div>
+<h3 style="margin-top:18px">მოდელის მეხსიერება</h3>
+<p class="hint" style="margin:0">რა „ისწავლა“ მოდელმა: რომელ სიტყვებს რომელი სიტყვა მოსდევს და რამდენჯერ. ▸ წინადადების დასაწყისია, ■ დასასრული.</p>
+<div class="mem" id="mem"></div>
+</section>
+
+<section class="card" aria-labelledby="h-model">
+<h2 id="h-model">2. მოდელი წერს</h2>
+<div class="row" style="justify-content:space-between">
+<div class="seg" role="group" aria-label="რამდენ სიტყვას ხედავს მოდელი">
+<button type="button" data-n="1" aria-pressed="true">ხედავს 1 სიტყვას</button>
+<button type="button" data-n="2" aria-pressed="false">2 სიტყვას</button>
+<button type="button" data-n="3" aria-pressed="false">3 სიტყვას</button>
+</div>
+<label class="row status" for="anim"><input type="checkbox" id="anim" checked style="width:20px;height:20px"> ანიმაცია</label>
+</div>
+<label for="prompt" style="display:block;margin-top:14px;font-weight:600">დაიწყე წინადადება (ან დატოვე ცარიელი)</label>
+<input type="text" id="prompt" autocomplete="off" placeholder="მაგ.: საქართველოს დედაქალაქი არის">
+<div class="chipsq" id="quick"></div>
+<div class="row" style="margin-top:12px">
+<button type="button" class="pri" id="run">გენერაცია</button>
+</div>
+<div class="stage" aria-live="polite">
+<div class="cap" id="cap">დააჭირე „გენერაციას“.</div>
+<div class="toks" id="toks"></div>
+<div class="cands" id="cands"></div>
+<div class="msg" id="msg" hidden></div>
+</div>
+</section>
+</div></main>
+
+<section class="band" style="padding-top:0" aria-labelledby="h-cmp"><div class="wrap">
+<h2 id="h-cmp">3. შედარება</h2>
+<p class="hint">ყოველი დასრულებული გენერაცია აქ ჩაიწერება იმ მოდელის სვეტში, რომელიც ჩართული იყო (მაქსიმუმ 10). მონიშნე: ✓, თუ წინადადება სწორი და აზრიანია, ✗, თუ არა. თითოეულ მოდელზე გააკეთე მინიმუმ 5 გენერაცია.</p>
+<div class="logs" id="logs"></div>
+</div></section>
+
+<section class="band" style="padding-top:0" aria-labelledby="h-exp"><div class="wrap">
+<h2 id="h-exp">4. ახსენი შენი სიტყვებით</h2>
+<div class="qs" id="qs"></div>
+</div></section>
+
+<section class="band" style="padding-top:0" aria-labelledby="h-ai"><div class="wrap">
+<h2 id="h-ai">5. ჰკითხე AI-ს</h2>
+<div class="card ai">
+<ol class="steps">
+<li>დააჭირე „დააკოპირე AI-სთვის“. დაკოპირდება შენი პრაქტიკის სრული აღწერა: წინადადებები, რა ისწავლა მოდელმა და შენი შედეგები.</li>
+<li>გახსენი Claude, ChatGPT ან Gemini და ჩასვი ტექსტი.</li>
+<li>ტექსტის ბოლოს, „ჩემი კითხვა:“-ის შემდეგ, შენი სიტყვებით სთხოვე, ამ მაგალითზე აგიხსნას, რა არის <b>ალბათობა</b> და რა არის <b>კონტექსტი</b>.</li>
+<li>ქვემოთ ჩაწერე შენი კითხვა და ჩასვი AI-ს პასუხი.</li>
+</ol>
+<div class="row">
+<button type="button" class="pri" id="copy">დააკოპირე AI-სთვის</button>
+<span class="status" id="copyst"></span>
+</div>
+<details id="ctxd"><summary>ნახე, რა დაკოპირდება</summary><textarea id="ctxt" readonly aria-label="AI-სთვის განკუთვნილი ტექსტი"></textarea></details>
+<div class="q" style="margin-top:16px"><label for="aiName">რომელ AI-ს ჰკითხე?</label>
+<select id="aiName"><option value="">აირჩიე</option><option>Claude</option><option>ChatGPT</option><option>Gemini</option><option>სხვა</option></select>
+<div class="err" id="aiNamee"></div></div>
+<div class="qs qs1" id="aif"></div>
+</div>
+<div class="final">
+<button type="button" class="pri" id="pdf">PDF-ის ჩამოტვირთვა</button>
+<span class="status" id="pdfst"></span>
+</div>
+<ul class="errs" id="errs" hidden></ul>
+</div></section>
+
+<script>
+{
+const SAMPLE=["საქართველოს დედაქალაქი არის თბილისი.","საფრანგეთის დედაქალაქი არის პარიზი.","იტალიის დედაქალაქი არის რომი.","იაპონიის დედაქალაქი არის ტოკიო.","ეგვიპტის დედაქალაქი არის კაირო.","გერმანიის დედაქალაქი არის ბერლინი.","ესპანეთის დედაქალაქი არის მადრიდი.","თურქეთის დედაქალაქი არის ანკარა.","თბილისი არის ლამაზი ქალაქი.","რომი არის ძველი ქალაქი."];
+const QUICK=["საქართველოს დედაქალაქი არის","იტალიის დედაქალაქი არის","პორტუგალიის დედაქალაქი არის","თბილისი არის"];
+const QS=[
+{id:"q1",t:"1 სიტყვა: რატომ ამბობს ეს მოდელი ხშირად მცდარ ან უაზრო წინადადებებს?"},
+{id:"q2",t:"2 სიტყვა: გამოსწორდა თუ არა შეცდომები? რატომ?"},
+{id:"q3",t:"3 სიტყვა: რატომ პასუხობს სწორად და რა ვერ შეძლო? (სცადე დასაწყისი, რომელიც შენს წინადადებებში არ არის)"}
+];
+const AIF=[
+{id:"aiQ",t:"რა კითხვა დაუსვი AI-ს? (ჩაწერე ზუსტად ისე, როგორც დაწერე)",big:false},
+{id:"aiA",t:"AI-ს პასუხი (ჩასვი აქ)",big:true}
+];
+const BOS="<s>",EOS="</s>",MAXG=15,MAXLOG=10,MINLOG=5,MINCH=20;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const show=w=>w===BOS?"▸":w===EOS?"■":w;
+const keyShow=(k,f)=>k.split(" ").filter((w,i,a)=>!(w===BOS&&a[i-1]===BOS)).map(f).join(" ");
+let st={s:Array(10).fill(""),logs:{1:[],2:[],3:[]},a:{},n:1};
+try{const d=JSON.parse(localStorage.getItem("plm-v1")||"null");if(d&&Array.isArray(d.s)){st=Object.assign(st,d);}}catch(e){}
+const save=()=>{try{localStorage.setItem("plm-v1",JSON.stringify(st))}catch(e){}};
+let gen=null,busy=false;
+
+const tok=s=>s.toLowerCase().replace(/[.,!?;:„“"”()«»…\-–—]/g," ").trim().split(/\s+/).filter(Boolean);
+function build(n){const m=new Map();for(const s of st.s){const t=tok(s);if(!t.length)continue;const q=Array(n).fill(BOS).concat(t,[EOS]);for(let i=n;i<q.length;i++){const k=q.slice(i-n,i).join(" ");if(!m.has(k))m.set(k,new Map());const x=m.get(k);x.set(q[i],(x.get(q[i])||0)+1);}}return m;}
+
+$("sents").innerHTML=st.s.map((v,i)=>`<li><input type="text" id="s${i}" aria-label="წინადადება ${i+1}" autocomplete="off"></li>`).join("");
+st.s.forEach((v,i)=>{$("s"+i).value=v;});
+$("sents").addEventListener("input",e=>{const i=+e.target.id.slice(1);st.s[i]=e.target.value;save();resetGen();renderMem();gate();});
+$("sample").onclick=()=>{st.s=SAMPLE.slice();st.s.forEach((v,i)=>$("s"+i).value=v);save();resetGen();renderMem();};
+$("clearS").onclick=()=>{st.s=Array(10).fill("");st.s.forEach((v,i)=>$("s"+i).value="");save();resetGen();renderMem();};
+$("quick").innerHTML=QUICK.map(q=>`<button type="button" data-q="${esc(q)}">${esc(q)}</button>`).join("")+`<button type="button" data-q="">ცარიელი</button>`;
+$("quick").onclick=e=>{const b=e.target.closest("button");if(!b||busy)return;$("prompt").value=b.dataset.q;resetGen();};
+$("prompt").addEventListener("input",()=>{if(!busy)resetGen();});
+
+function renderMem(){const m=build(st.n);const ctx=gen?gen.h.slice(-st.n).join(" "):null;
+if(!m.size){$("mem").innerHTML=`<p class="empty" style="padding:10px">ჯერ ჩაწერე წინადადებები.</p>`;return;}
+const rows=[...m.entries()].map(([k,x])=>{const tot=[...x.values()].reduce((a,b)=>a+b,0);return `<tr class="${k===ctx?"on":""}"><td>${esc(keyShow(k,show))} →</td><td>${[...x.entries()].sort((a,b)=>b[1]-a[1]).map(([w,c])=>`<span class="nx">${esc(show(w))} <b>${c}</b></span>`).join("")}</td></tr>`;}).join("");
+$("mem").innerHTML=`<table><tbody>${rows}</tbody></table>`;
+const on=$("mem").querySelector("tr.on");if(on)$("mem").scrollTop=on.offsetTop-40;}
+
+document.querySelector(".seg").onclick=e=>{const b=e.target.closest("button");if(!b||busy)return;st.n=+b.dataset.n;save();document.querySelectorAll(".seg button").forEach(x=>x.setAttribute("aria-pressed",x===b?"true":"false"));resetGen();renderMem();};
+document.querySelectorAll(".seg button").forEach(x=>x.setAttribute("aria-pressed",+x.dataset.n===st.n?"true":"false"));
+
+function resetGen(){gen=null;$("toks").innerHTML="";$("cands").innerHTML="";$("msg").hidden=true;$("cap").textContent="დააჭირე „გენერაციას“.";renderMem();}
+function startGen(){const n=st.n,p=tok($("prompt").value);gen={n,m:build(n),p:p.length,h:Array(n).fill(BOS).concat(p),g:0,done:false,why:""};}
+function renderToks(pick){const n=gen.n,h=gen.h,ws=h.length-n;let out=`<span class="tok start ${gen.done?"":(ws<n?"win":"out")}">▸ დასაწყისი</span>`;
+for(let i=n;i<h.length;i++){const cls=["tok"];if(i-n>=gen.p)cls.push("gen");if(!gen.done)cls.push(i>=ws?"win":"out");out+=`<span class="${cls.join(" ")}">${esc(h[i])}</span>`;}
+if(gen.done&&gen.why==="end")out+=`<span class="tok end">.</span>`;
+if(gen.done&&gen.why==="unknown")out+=`<span class="tok end">…</span>`;
+$("toks").innerHTML=out;
+$("cap").textContent=gen.done?"წინადადება დასრულდა.":`მოდელი ხედავს მხოლოდ მონიშნულ ${n===1?"1 სიტყვას":n+" სიტყვას"} და ირჩევს შემდეგს.`;}
+function renderCands(list,tot,hi,pk){$("cands").innerHTML=list.map(([w,c],i)=>`<div class="cand ${i===pk?"pick":i===hi?"spin":""}"><span class="w">${esc(w===EOS?"■ წინადადების დასასრული":w)}</span><span class="bar"><i style="width:${(c/tot*100).toFixed(1)}%"></i></span><span class="v">${c} / ${tot} · ${Math.round(c/tot*100)}%</span></div>`).join("");}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const animOn=()=>$("anim").checked&&!matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+async function step(){if(!gen)startGen();if(gen.done)return;
+const key=gen.h.slice(-gen.n).join(" ");renderToks();renderMem();
+const x=gen.m.get(key);
+if(!x){gen.done=true;gen.why="unknown";$("cands").innerHTML="";renderToks();msg(`მოდელს წვრთნისას არასდროს უნახავს „${keyShow(key,show)}“. ამიტომ არ იცის, რა მოსდევს, და ვეღარ აგრძელებს.`,"warn");finish();return;}
+const list=[...x.entries()].sort((a,b)=>b[1]-a[1]),tot=list.reduce((a,b)=>a+b[1],0);
+let r=Math.random()*tot,pk=0;for(;pk<list.length;pk++){r-=list[pk][1];if(r<0)break;}if(pk>=list.length)pk=list.length-1;
+if(animOn()&&list.length>1){const spins=list.length*2+pk;for(let s=0;s<=spins;s++){renderCands(list,tot,s%list.length,-1);await sleep(55+s*12);}}
+renderCands(list,tot,-1,pk);
+const w=list[pk][0];
+if(animOn())await sleep(800);
+if(w===EOS){gen.done=true;gen.why="end";}else{gen.h.push(w);gen.g++;if(gen.g>=MAXG){gen.done=true;gen.why="max";}}
+renderToks();renderMem();
+if(gen.done){if(gen.why==="max")msg("მოდელი გაჩერდა: წინადადება ზედმეტად გრძელი გახდა (15 სიტყვა).","warn");finish();}}
+function msg(t,c){const m=$("msg");m.textContent=t;m.className="msg"+(c?" "+c:"");m.hidden=false;}
+function finish(){const words=gen.h.slice(gen.n);if(!words.length&&gen.why==="unknown")return;
+const text=words.join(" ")+(gen.why==="end"?".":" …");
+const L=st.logs[gen.n];
+if(L.length>=MAXLOG){msg((($("msg").hidden?"":$("msg").textContent+" ")+`ამ მოდელის სვეტში 10 გენერაცია უკვე ჩაწერილია.`).trim(),"warn");return;}
+L.push({t:text,m:null});save();renderLogs();gate();
+if(gen.why==="end")msg(`ჩაიწერა „${gen.n} სიტყვის“ სვეტში (${L.length}/10). შეაფასე ქვემოთ ✓ ან ✗.`,"good");}
+async function guard(f){if(busy)return;busy=true;setBtns();try{await f();}finally{busy=false;setBtns();}}
+function setBtns(){["run","sample","clearS"].forEach(id=>$(id).disabled=busy);}
+$("run").onclick=()=>guard(async()=>{if(gen&&gen.done)resetGen();$("msg").hidden=true;if(!gen)startGen();while(!gen.done){await step();if(animOn()&&!gen.done)await sleep(700);}});
+
+function renderLogs(){$("logs").innerHTML=[1,2,3].map(n=>{const L=st.logs[n],y=L.filter(e=>e.m===true).length,mk=L.filter(e=>e.m!==null).length;
+return `<div class="card log"><h3>ხედავს ${n} სიტყვას <span class="score">სწორი: ${y} / ${mk}${L.length>mk?` · შეუფასებელი ${L.length-mk}`:""}</span></h3>${L.length?`<ol>${L.map((e,i)=>`<li class="${e.m===true?"y":e.m===false?"n":""}"><span>${i+1}. ${esc(e.t)}</span><span class="mk"><button type="button" class="yb" data-a="y" data-n="${n}" data-i="${i}" aria-pressed="${e.m===true}" aria-label="სწორია">✓</button><button type="button" class="nb" data-a="n" data-n="${n}" data-i="${i}" aria-pressed="${e.m===false}" aria-label="მცდარია">✗</button><button type="button" data-a="d" data-n="${n}" data-i="${i}" aria-label="წაშლა">🗑</button></span></li>`).join("")}</ol>`:`<p class="empty">ჯერ ცარიელია. ჩართე „${n} სიტყვა“ და დააგენერირე.</p>`}</div>`;}).join("");}
+$("logs").onclick=e=>{const b=e.target.closest("button[data-a]");if(!b)return;const L=st.logs[b.dataset.n],i=+b.dataset.i;
+if(b.dataset.a==="d")L.splice(i,1);else{const v=b.dataset.a==="y";L[i].m=L[i].m===v?null:v;}save();renderLogs();gate();};
+
+$("qs").innerHTML=QS.map(q=>`<div class="q"><label for="${q.id}">${esc(q.t)}</label><textarea id="${q.id}"></textarea><div class="err" id="${q.id}e"></div></div>`).join("");
+$("aif").innerHTML=AIF.map(q=>`<div class="q"><label for="${q.id}">${esc(q.t)}</label><textarea id="${q.id}"${q.big?' class="big"':""}></textarea><div class="err" id="${q.id}e"></div></div>`).join("");
+QS.concat(AIF,[{id:"aiName"}]).forEach(q=>{const t=$(q.id);t.value=st.a[q.id]||"";const ev=q.id==="aiName"?"change":"input";t.addEventListener(ev,()=>{st.a[q.id]=t.value;save();$(q.id+"e").textContent="";});});
+
+const lbl=w=>w===BOS?"[დასაწყისი]":w===EOS?"[დასასრული]":w;
+function ready(){return [1,2,3].every(n=>st.logs[n].length>=MINLOG&&st.logs[n].every(e=>e.m!==null));}
+function ctxText(){const S=st.s.map(s=>s.trim()).filter(Boolean);let t="";
+t+="მე ვარ დამწყები სტუდენტი და ვსწავლობ, როგორ მუშაობს ხელოვნური ინტელექტი და ენის მოდელები. ლექციაზე ავაწყეთ ძალიან პატარა ენის მოდელი. მინდა, ჩემს მაგალითზე ამიხსნა ორი ცნება.\n\n";
+t+="როგორ მუშაობს ჩვენი პატარა მოდელი:\n";
+t+="- მოდელმა ისწავლა მხოლოდ ქვემოთ მოცემული ჩემი წინადადებებიდან. წვრთნა ნიშნავდა დათვლას: რომელ სიტყვებს რომელი სიტყვა მოსდევს და რამდენჯერ.\n";
+t+="- ტექსტის წერისას მოდელი ხედავს მხოლოდ ბოლო 1, 2 ან 3 სიტყვას. ამას ვეძახით კონტექსტს: ეს არის წინა სიტყვები, რომლებსაც მოდელი ხედავს შემდეგი სიტყვის არჩევისას.\n";
+t+="- შემდეგ სიტყვას ირჩევს შემთხვევით, მაგრამ დათვლის პროპორციულად: რაც უფრო ხშირად მოსდევდა სიტყვა, მით მეტია მისი ალბათობა.\n";
+t+="- თუ ასეთი კონტექსტი წვრთნისას არ უნახავს, ვეღარ აგრძელებს.\n";
+t+="- მნიშვნელოვანია: ეს ძალიან მარტივი სასწავლო მოდელია (n-gram). მას არ აქვს ნეირონული ქსელი და attention. ნამდვილი LLM-ები ბევრად რთულია.\n\n";
+t+="ჩემი წინადადებები:\n"+S.map((s,i)=>`${i+1}. ${s}`).join("\n")+"\n\n";
+t+="რა ისწავლა მოდელმა (მხოლოდ ის ადგილები, სადაც შემდეგ სიტყვად რამდენიმე ვარიანტი იყო):\n";
+[1,2,3].forEach(n=>{const m=build(n);const br=[...m.entries()].filter(([k,x])=>x.size>1);t+=`\nკონტექსტი ${n} სიტყვა:\n`;
+if(!br.length)t+="- არსად იყო არჩევანი: ყოველ კონტექსტს მხოლოდ ერთი შემდეგი სიტყვა მოსდევს.\n";
+br.slice(0,8).forEach(([k,x])=>{const tot=[...x.values()].reduce((a,b)=>a+b,0);t+=`- „${keyShow(k,lbl)}“ → `+[...x.entries()].sort((a,b)=>b[1]-a[1]).map(([w,c])=>`${lbl(w)} ${c} (${Math.round(c/tot*100)}%)`).join(", ")+"\n";});
+if(br.length>8)t+=`- და კიდევ ${br.length-8} მსგავსი ადგილი.\n`;});
+t+="\nჩემი შედეგები (✓ = სწორი და აზრიანი, ✗ = მცდარი ან უაზრო):\n";
+[1,2,3].forEach(n=>{const L=st.logs[n];t+=`\nმოდელი, რომელიც ხედავს ${n} სიტყვას: სწორი ${L.filter(e=>e.m===true).length} / ${L.length}\n`;L.forEach(e=>{t+=`- ${e.t} ${e.m?"✓":"✗"}\n`;});});
+t+="\nჩემი კითხვა: ";return t;}
+function gate(){const ok=ready();$("copy").disabled=!ok;$("copyst").textContent=ok?"":`ჯერ თითო მოდელზე გააკეთე მინიმუმ ${MINLOG} გენერაცია და ყველა შეაფასე ✓ ან ✗.`;if(ok)$("ctxt").value=ctxText();}
+$("copy").onclick=async()=>{if(!ready())return;const t=ctxText();$("ctxt").value=t;
+try{await navigator.clipboard.writeText(t);$("copyst").textContent="დაკოპირდა! ჩასვი ჩატში და ბოლოს დაწერე შენი კითხვა.";}
+catch(e){$("ctxd").open=true;const a=$("ctxt");a.focus();a.select();$("copyst").textContent="ავტომატური კოპირება ვერ მოხერხდა. ტექსტი მონიშნულია, დააკოპირე Ctrl+C-ით (Mac-ზე Cmd+C).";}};
+
+function check(){const errs=[];
+[1,2,3].forEach(n=>{const L=st.logs[n];if(L.length<MINLOG)errs.push(`„${n} სიტყვის“ მოდელზე გააკეთე მინიმუმ ${MINLOG} გენერაცია (ახლა ${L.length}).`);else if(L.some(e=>e.m===null))errs.push(`„${n} სიტყვის“ სვეტში ყველა გენერაციას დაუსვი ✓ ან ✗.`);});
+QS.forEach(q=>{const v=($(q.id).value||"").trim();if(v.length<MINCH){$(q.id+"e").textContent="დაწერე პასუხი შენი სიტყვებით (მინიმუმ ერთი სრული წინადადება).";errs.push("შეავსე ახსნის სამივე ველი (ნაწილი 4).");}});
+if(!$("aiName").value){$("aiNamee").textContent="აირჩიე, რომელ AI-ს ჰკითხე.";errs.push("აირჩიე, რომელ AI-ს ჰკითხე (ნაწილი 5).");}
+const AM={aiQ:"ჩაწერე კითხვა, რომელიც AI-ს დაუსვი.",aiA:"ჩასვი AI-ს პასუხი.",own1:"ახსენი ალბათობა შენი სიტყვებით.",own2:"ახსენი კონტექსტი შენი სიტყვებით."};
+AIF.forEach(q=>{const v=($(q.id).value||"").trim();if(v.length<MINCH){$(q.id+"e").textContent=AM[q.id];errs.push(AM[q.id]+" (ნაწილი 5)");}});
+return [...new Set(errs)];}
+
+let dl=null;try{window.claude?.use?.("downloads").then(x=>{dl=x;}).catch(()=>{});}catch(e){}
+let jsp=null;function loadJsPDF(){if(jsp)return jsp;jsp=new Promise((res,rej)=>{if(window.jspdf)return res();const s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js";s.onload=()=>res();s.onerror=()=>{jsp=null;rej(new Error("load"));};document.head.appendChild(s);});return jsp;}
+setTimeout(()=>{loadJsPDF().catch(()=>{});},1500);
+
+async function makePages(){await Promise.all(["400","600","800"].map(w=>document.fonts.load(`${w} 24px "Noto Sans Georgian"`)));
+const W=1240,H=1754,M=110,F='"Noto Sans Georgian", sans-serif';const pages=[];let c,x,y;
+const np=()=>{c=document.createElement("canvas");c.width=W;c.height=H;x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,W,H);x.textBaseline="top";pages.push(c);y=M;};
+const lines=(t,font,mw)=>{x.font=font;const out=[];for(const para of String(t).split(/\n/)){let cur="";for(let w of para.split(/\s+/)){while(x.measureText(w).width>mw&&w.length>1){let k=w.length;while(k>1&&x.measureText(w.slice(0,k)).width>mw)k--;if(cur){out.push(cur);cur="";}out.push(w.slice(0,k));w=w.slice(k);}const tr=cur?cur+" "+w:w;if(x.measureText(tr).width>mw&&cur){out.push(cur);cur=w;}else cur=tr;}out.push(cur);}return out;};
+const txt=(t,sz,wt,col,ind=0,gap=6)=>{const font=`${wt} ${sz}px ${F}`,lh=Math.round(sz*1.45);for(const l of lines(t,font,W-2*M-ind)){if(y+lh>H-M)np();x.font=font;x.fillStyle=col;x.fillText(l,M+ind,y);y+=lh;}y+=gap;};
+np();
+txt("პრაქტიკა: პატარა ენის მოდელი",46,800,"#16161b",0,4);
+const d=new Date();txt(`თარიღი: ${String(d.getDate()).padStart(2,"0")}.${String(d.getMonth()+1).padStart(2,"0")}.${d.getFullYear()}`,22,400,"#62626e",0,10);
+x.fillStyle="#e1002b";x.fillRect(M,y,W-2*M,5);y+=30;
+txt("1. წვრთნის წინადადებები",30,800,"#16161b",0,10);
+st.s.map(s=>s.trim()).filter(Boolean).forEach((s,i)=>txt(`${i+1}. ${s}`,23,400,"#16161b",20,2));
+y+=24;txt("2. გენერაციის შედეგები",30,800,"#16161b",0,10);
+[1,2,3].forEach(n=>{const L=st.logs[n],ok=L.filter(e=>e.m===true).length;if(y+120>H-M)np();txt(`მოდელი, რომელიც ხედავს ${n} სიტყვას · სწორი: ${ok} / ${L.length}`,24,600,"#e1002b",0,6);
+L.forEach((e,i)=>txt(`${i+1}. ${e.t}   —   ${e.m?"სწორი":"მცდარი"}`,22,400,e.m?"#0b7a3e":"#b3261e",20,0));y+=20;});
+y+=10;txt("3. ჩემი ახსნა",30,800,"#16161b",0,10);
+QS.forEach(q=>{if(y+150>H-M)np();txt(q.t,23,600,"#16161b",0,4);txt($(q.id).value.trim(),23,400,"#16161b",20,22);});
+const clean=s=>s.replace(/\r/g,"").replace(/\*\*|__|`/g,"").replace(/^#{1,6}\s*/gm,"").replace(/\n{3,}/g,"\n\n").trim();
+y+=10;if(y+200>H-M)np();txt("4. AI-სთან საუბარი",30,800,"#16161b",0,10);
+txt(`AI: ${$("aiName").value}`,23,600,"#16161b",0,8);
+txt("ჩემი კითხვა:",23,600,"#16161b",0,4);txt(clean($("aiQ").value),23,400,"#16161b",20,18);
+txt("AI-ს პასუხი:",23,600,"#16161b",0,4);txt(clean($("aiA").value),21,400,"#3a3a44",20,22);
+return pages;}
+
+$("pdf").onclick=async()=>{const errs=check();const E=$("errs");
+if(errs.length){E.innerHTML=errs.map(t=>`<li>${esc(t)}</li>`).join("");E.hidden=false;$("pdfst").textContent="";return;}
+E.hidden=true;const b=$("pdf");b.disabled=true;$("pdfst").textContent="PDF მზადდება…";
+try{if(!dl&&window.claude?.use){dl=await window.claude.use("downloads").catch(()=>null);}
+await loadJsPDF();const pages=await makePages();const doc=new window.jspdf.jsPDF({unit:"mm",format:"a4",compress:true});
+pages.forEach((p,i)=>{if(i)doc.addPage();doc.addImage(p.toDataURL("image/jpeg",0.9),"JPEG",0,0,210,297);});
+const FN="პატარა-ენის-მოდელი.pdf";
+if(dl){await dl.save({filename:FN,data:doc.output("arraybuffer")});$("pdfst").textContent="PDF ჩამოიტვირთა.";}
+else{const u=URL.createObjectURL(doc.output("blob"));const a=document.createElement("a");a.href=u;a.download=FN;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),10000);$("pdfst").textContent="PDF ჩამოიტვირთა. ნახე ჩამოტვირთვების საქაღალდეში.";}}
+catch(e){const c=e&&e.code;$("pdfst").textContent=c==="declined"?"ჩამოტვირთვა გაუქმდა. სცადე თავიდან.":c==="rate_limited"?"ცოტა დაიცადე და სცადე თავიდან.":"PDF ვერ შეიქმნა. სცადე თავიდან ან გახსენი გვერდი კომპიუტერის ბრაუზერში.";}
+finally{b.disabled=false;}};
+
+renderMem();renderLogs();gate();
+}
+</script>
+</body>
+</html>
